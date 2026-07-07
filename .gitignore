@@ -1,0 +1,12 @@
+# dependencies
+node_modules/
+
+# runtime state (daemon pid/port/logs)
+run/
+
+# build output (regenerate with `npm run build`)
+dist/
+
+# OS/editor noise
+.DS_Store
+*.log

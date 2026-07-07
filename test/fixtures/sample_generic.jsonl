@@ -1,0 +1,4 @@
+{"id":1,"name":"alpha","score":10,"tags":["x","y"],"meta":{"group":"g1"}}
+{"id":2,"name":"beta","score":5,"meta":{"group":"g2"}}
+not a json line
+{"id":3,"name":"gamma","score":7,"meta":{"group":"g1"}}

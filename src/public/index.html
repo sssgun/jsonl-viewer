@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>JSONL 뷰어</title>
+<link rel="icon" href="data:," />
+<link rel="stylesheet" href="/style.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-row">
+      <label for="file-input" class="file-label">파일</label>
+      <input id="file-input" type="text" placeholder="/절대/경로/파일.jsonl (.jsonl/.ndjson/.json, .gz 지원)" />
+      <button id="open-btn">열기</button>
+      <button id="browse-btn">찾아보기</button>
+      <button id="stats-btn">통계</button>
+      <button id="theme-btn" title="라이트/다크 테마 전환">🌓</button>
+      <span id="file-meta" class="file-meta"></span>
+    </div>
+    <div id="recent-row" class="topbar-row recent-row" hidden>
+      <span class="recent-label">최근 파일</span>
+      <div id="recent-list" class="recent-list"></div>
+    </div>
+    <div id="browse-panel" class="browse-panel" hidden>
+      <div class="browse-toolbar">
+        <button id="browse-up">⬆ 상위</button>
+        <input id="browse-path-input" type="text" />
+        <button id="browse-go">이동</button>
+        <button id="browse-close">닫기</button>
+      </div>
+      <div id="browse-entries" class="browse-entries"></div>
+    </div>
+    <div class="topbar-row controls-row">
+      <input id="search-input" type="text" placeholder="검색어 — 전체 필드 또는 필드:값 (예: metadata.domain:welding)" />
+      <div id="filter-container" class="filter-container"></div>
+      <label class="control-label">정렬
+        <select id="sort-select"><option value="">없음</option></select>
+      </label>
+      <button id="order-btn" title="정렬 방향 전환" hidden>오름차순 ↑</button>
+      <button id="layout-btn" title="카드/테이블 보기 전환">테이블 보기</button>
+      <button id="export-btn" title="현재 검색/필터/정렬 결과를 JSONL로 다운로드">내보내기</button>
+      <label class="control-label">페이지 크기
+        <select id="page-size-select">
+          <option value="10">10</option>
+          <option value="20" selected>20</option>
+          <option value="50">50</option>
+          <option value="100">100</option>
+        </select>
+      </label>
+    </div>
+    <div id="chips-row" class="topbar-row chips-row" hidden>
+      <span class="chips-label">적용 중</span>
+      <div id="chips-list" class="chips-list"></div>
+      <button id="chips-clear" class="chips-clear">전체 해제</button>
+    </div>
+  </header>
+
+  <main id="record-list" class="record-list"></main>
+  <section id="stats-view" class="stats-view" hidden></section>
+
+  <footer id="pagination-bar" class="pagination">
+    <button id="first-page">« 처음</button>
+    <button id="prev-page">‹ 이전</button>
+    <span class="page-status">
+      <input id="page-input" type="number" min="1" value="1" />
+      / <span id="total-pages">1</span> 페이지
+      <span id="range-status" class="range-status"></span>
+    </span>
+    <button id="next-page">다음 ›</button>
+    <button id="last-page">마지막 »</button>
+    <span class="keyboard-hint" title="입력창 밖에서 ←/→ 키로 페이지를 이동합니다">←/→ 이동</span>
+  </footer>
+
+  <div id="error-banner" class="error-banner" hidden></div>
+
+  <div id="json-modal" class="modal" hidden>
+    <div class="modal-backdrop"></div>
+    <div class="modal-content">
+      <div class="modal-header">
+        <span id="modal-title">Raw JSON</span>
+        <span class="modal-actions">
+          <button id="modal-copy">복사</button>
+          <button id="modal-close">닫기 ✕</button>
+        </span>
+      </div>
+      <div id="monaco-container" class="monaco-container"></div>
+    </div>
+  </div>
+
+  <!-- Chart.js는 UMD 빌드라 define.amd를 감지하면 전역 Chart 대신 익명 AMD 모듈로 등록된다.
+       Monaco의 AMD 로더(loader.js)가 전역 define을 설치하기 전에 반드시 먼저 로드한다. -->
+  <script src="/vendor/chart.js"></script>
+  <script src="/vendor/vs/loader.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
