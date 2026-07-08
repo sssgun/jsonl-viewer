@@ -571,32 +571,24 @@
     return `<div class="threshold-bar">${parts.join('')}</div>`;
   }
 
-  // 스파크라인용 샘플 추이 데이터를 생성한다. 실행 이력 API/로그가 아직 없어 UI만 우선
-  // 구현한 것으로, 실제 데이터를 오인하지 않도록 카드에 "샘플 데이터" 캡션을 항상 병기한다.
-  // TODO: 파이프라인 실행 이력 API(또는 로그 파일) 스키마 확정 후 이 함수 대신 실제 이력을 전달한다.
-  function mockTrendSeries(current, spread) {
-    const n = 8;
-    const arr = [];
-    let v = current + (Math.random() - 0.5) * spread * 2;
-    for (let i = 0; i < n - 1; i++) {
-      v = Math.max(0, v + (Math.random() - 0.5) * spread);
-      arr.push(Math.round(v * 100) / 100);
-    }
-    arr.push(current);
-    return arr;
-  }
-
   let sparkIdSeq = 0;
+  // spark.series는 서버가 적재한 실행 이력에서 뽑은 실측 시계열(number[])이다.
+  // 2점 이상이면 스파크라인을 그리고, 그보다 적으면(첫 기록 등) 누적 안내 캡션만 표시한다.
   function renderGateCard({ title, valueText, thresholdText, status, thresholdBar, spark }) {
     const badgeCls = status === 'success' ? 'is-success' : status === 'warning' ? 'is-warning' : status === 'info' ? 'is-info' : 'is-na';
     const badgeText = status === 'success' ? '✓ 충족' : status === 'warning' ? '⚠ 미충족' : status === 'info' ? 'ℹ 참고' : '– 해당없음';
     let sparkHtml = '';
     let sparkData = null;
     if (spark && status !== 'na') {
-      const id = `gate-spark-${sparkIdSeq++}`;
-      sparkHtml = `<div class="gate-card-spark"><canvas id="${id}" role="img" aria-label="${escapeHtml(title)} 최근 추이(샘플 데이터, 실행 이력 미연동)"></canvas></div>
-        <div class="gate-card-spark-caption">최근 추이 · 샘플 데이터(실행 이력 미연동)</div>`;
-      sparkData = { id, series: mockTrendSeries(spark.value, spark.spread), colorVar: status === 'warning' ? '--warning-text' : '--success-text' };
+      const series = spark.series || [];
+      if (series.length >= 2) {
+        const id = `gate-spark-${sparkIdSeq++}`;
+        sparkHtml = `<div class="gate-card-spark"><canvas id="${id}" role="img" aria-label="${escapeHtml(title)} 최근 ${series.length}회 실측 추이"></canvas></div>
+          <div class="gate-card-spark-caption">최근 ${series.length}회 실측 추이(데이터셋 버전별)</div>`;
+        sparkData = { id, series, colorVar: status === 'warning' ? '--warning-text' : '--success-text' };
+      } else {
+        sparkHtml = `<div class="gate-card-spark-caption">추이 기록 ${series.length}회 · 데이터셋 재생성 시 누적</div>`;
+      }
     }
     const html = `<div class="gate-card gate-card--${status}">
       <div class="gate-card-top">
@@ -611,12 +603,21 @@
     return { html, sparkData };
   }
 
-  function renderQaGateSection(qaStats, total, structuralDuplicate, domainAbstention, adversarialNumericApprox) {
+  function renderQaGateSection(qaStats, total, structuralDuplicate, domainAbstention, adversarialNumericApprox, history) {
     const pctFmt = (v) => `${(v * 100).toFixed(2)}%`;
     const cards = [];
     const sparkData = [];
     let hardPass = 0;
     let hardTotal = 0;
+    // 실행 이력(history)에서 특정 지표의 실측 시계열을 뽑는다. scale=100이면 비율→퍼센트로 환산.
+    // 결측(null)은 제외하며, 결과를 spark.series로 넘겨 renderGateCard가 2점 이상일 때만 그린다.
+    const histSeries = (key, scale) => {
+      if (!Array.isArray(history) || history.length === 0) return [];
+      return history
+        .map((h) => h[key])
+        .filter((v) => v !== null && v !== undefined)
+        .map((v) => Math.round(v * (scale || 1) * 100) / 100);
+    };
     const push = (card) => {
       cards.push(card.html);
       if (card.sparkData) sparkData.push(card.sparkData);
@@ -669,7 +670,7 @@
       thresholdBar: qaStats.telegraphRate !== null
         ? renderThresholdBar({ value: qaStats.telegraphRate * 100, max: 100, gate: qaStats.telegraphGate * 100, status: telegraphPass ? 'success' : 'warning' })
         : '',
-      spark: qaStats.telegraphRate !== null ? { value: qaStats.telegraphRate * 100, spread: 4 } : null,
+      spark: qaStats.telegraphRate !== null ? { series: histSeries('telegraphRate', 100) } : null,
     }));
 
     push(renderGateCard({
@@ -702,7 +703,7 @@
       thresholdBar: qaStats.chiSquare !== null
         ? renderThresholdBar({ value: qaStats.chiSquare, max: Math.max(qaStats.chiSquare, qaStats.chiSquareGate) * 1.3, gate: qaStats.chiSquareGate, status: chiPass ? 'success' : 'warning' })
         : '',
-      spark: qaStats.chiSquare !== null ? { value: qaStats.chiSquare, spread: qaStats.chiSquareGate * 0.3 } : null,
+      spark: qaStats.chiSquare !== null ? { series: histSeries('chiSquare', 1) } : null,
     }));
 
     const calcPass = qaStats.calculationRatio !== null && qaStats.calculationRatio <= qaStats.calculationGate;
@@ -749,7 +750,7 @@
       thresholdBar: qaStats.abstentionRate !== null
         ? renderThresholdBar({ value: qaStats.abstentionRate * 100, max: 100, band: [qaStats.abstentionGateMin * 100, qaStats.abstentionGateMax * 100], status: abstentionPass ? 'success' : 'warning' })
         : '',
-      spark: qaStats.abstentionRate !== null ? { value: qaStats.abstentionRate * 100, spread: 3 } : null,
+      spark: qaStats.abstentionRate !== null ? { series: histSeries('abstentionRate', 100) } : null,
     }));
 
     // ④ 변별력 근사 (SOP §5, 참고용)
@@ -955,7 +956,7 @@
     let sparkData = [];
     let passSummary = null;
     if (stats.qaStats) {
-      const built = renderQaGateSection(stats.qaStats, stats.total, stats.structuralDuplicate, stats.domainAbstention, stats.adversarialNumericApprox);
+      const built = renderQaGateSection(stats.qaStats, stats.total, stats.structuralDuplicate, stats.domainAbstention, stats.adversarialNumericApprox, stats.history);
       qaSection = built.html;
       sparkData = built.sparkData;
       passSummary = built.passSummary;

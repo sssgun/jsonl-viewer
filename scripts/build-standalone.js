@@ -17,7 +17,7 @@ const SRC = path.join(ROOT, 'src');
 const OUT_FILE = path.join(ROOT, 'dist', 'jsonl-viewer.js');
 
 // 번들에 포함할 서버 모듈(의존 순서와 무관 — 로더가 지연 로딩한다).
-const MODULE_IDS = ['lib/schema', 'lib/loader', 'lib/filters', 'lib/field-stats', 'lib/qa-stats', 'lib/assets', 'router', 'server'];
+const MODULE_IDS = ['lib/schema', 'lib/loader', 'lib/filters', 'lib/field-stats', 'lib/qa-stats', 'lib/history', 'lib/assets', 'router', 'server'];
 
 function readText(...parts) {
   return fs.readFileSync(path.join(...parts), 'utf-8');

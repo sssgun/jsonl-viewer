@@ -15,6 +15,7 @@ const {
   computeDomainAbstentionBreakdown,
   computeAdversarialNumericApprox,
 } = require('./lib/qa-stats');
+const { recordSnapshot, loadHistory } = require('./lib/history');
 const { serveAsset, MIME } = require('./lib/assets');
 
 const MAX_PAGE_SIZE = 500;
@@ -73,7 +74,7 @@ function handleApiMeta(res, query, defaultFile) {
   });
 }
 
-function handleApiStats(res, query, defaultFile) {
+function handleApiStats(res, query, defaultFile, historyFile) {
   const loaded = resolveRecords(res, query, defaultFile);
   if (!loaded) return;
   const { absPath, records } = loaded;
@@ -90,6 +91,28 @@ function handleApiStats(res, query, defaultFile) {
     result.structuralDuplicate = computeStructuralDuplicateRate(records);
     result.domainAbstention = computeDomainAbstentionBreakdown(records);
     result.adversarialNumericApprox = computeAdversarialNumericApprox(records);
+
+    // 파일 버전(mtime) 단위 품질 지표 스냅샷을 적재하고 최근 이력을 응답에 싣는다.
+    // 이력은 추이 표시용 보조 데이터이므로 적재 실패가 통계 응답을 막지 않되, 오류는 명시적으로 남긴다.
+    try {
+      const stat = fs.statSync(absPath);
+      recordSnapshot(historyFile, {
+        ts: new Date().toISOString(),
+        file: absPath,
+        mtimeMs: stat.mtimeMs,
+        total: records.length,
+        telegraphRate: result.qaStats.telegraphRate,
+        chiSquare: result.qaStats.chiSquare,
+        abstentionRate: result.qaStats.abstentionRate,
+        calculationRatio: result.qaStats.calculationRatio,
+        structuralDupRate:
+          result.structuralDuplicate && !result.structuralDuplicate.skipped ? result.structuralDuplicate.rate : null,
+      });
+      result.history = loadHistory(historyFile, absPath);
+    } catch (e) {
+      console.error(`통계 이력 기록 실패(${historyFile}): ${e.message}`);
+      result.historyError = e.message;
+    }
   }
   sendJson(res, 200, result);
 }
@@ -174,9 +197,10 @@ function handleApiBrowse(res, query, defaultBrowseDir) {
   sendJson(res, 200, { dir, parent, entries });
 }
 
-// options: { defaultFile, browseDir, port } — port는 URL 파싱용 base에만 쓰인다.
+// options: { defaultFile, browseDir, port, historyFile } — port는 URL 파싱용 base에만 쓰인다.
+// historyFile이 없으면(null) 이력 적재를 생략한다.
 function createRequestHandler(options) {
-  const { defaultFile = null, browseDir = process.cwd(), port = 0 } = options || {};
+  const { defaultFile = null, browseDir = process.cwd(), port = 0, historyFile = null } = options || {};
   return (req, res) => {
     const url = new URL(req.url, `http://localhost:${port || 80}`);
     const pathname = decodeURIComponent(url.pathname);
@@ -184,7 +208,7 @@ function createRequestHandler(options) {
 
     if (pathname === '/api/meta') return handleApiMeta(res, query, defaultFile);
     if (pathname === '/api/records') return handleApiRecords(res, query, defaultFile);
-    if (pathname === '/api/stats') return handleApiStats(res, query, defaultFile);
+    if (pathname === '/api/stats') return handleApiStats(res, query, defaultFile, historyFile);
     if (pathname === '/api/export') return handleApiExport(res, query, defaultFile);
     if (pathname === '/api/browse') return handleApiBrowse(res, query, browseDir);
 
